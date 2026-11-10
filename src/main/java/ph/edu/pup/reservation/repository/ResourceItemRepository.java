@@ -23,4 +23,6 @@ public interface ResourceItemRepository extends JpaRepository<ResourceItem, Long
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM ResourceItem r WHERE r.id = :id")
     Optional<ResourceItem> findWithLockById(@Param("id") Long id);
+    // Check if a room or equipment with this name already exists (case-insensitive)
+    boolean existsByNameIgnoreCase(String name);
 }

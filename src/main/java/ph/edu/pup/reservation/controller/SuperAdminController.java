@@ -108,4 +108,19 @@ public class SuperAdminController {
                 "message", message
         ));
     }
+
+    // POST /api/superadmin/codes/{id}/delete
+    @PostMapping("/codes/{id}/delete")
+    public ResponseEntity<?> deleteCode(
+            @PathVariable Long id, 
+            @RequestParam(required = false) String adminEmail,
+            @RequestBody(required = false) Map<String, String> body) {
+        
+        String email = adminEmail != null ? adminEmail : (body != null ? body.get("adminEmail") : null);
+        superAdminService.deleteCode(id, email);
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "Registration code deleted successfully."
+        ));
+    }
 }

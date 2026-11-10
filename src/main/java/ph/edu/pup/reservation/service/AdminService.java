@@ -176,6 +176,13 @@ public class AdminService {
             throw new IllegalArgumentException("Resource name cannot be empty.");
         }
 
+        String cleanName = dto.getName().trim();
+
+        // Check for duplicates
+        if (resourceRepository.existsByNameIgnoreCase(cleanName)) {
+            throw new IllegalArgumentException("A facility or equipment with the name '" + cleanName + "' already exists in campus inventory.");
+        }
+
         ResourceItem resource = new ResourceItem();
         resource.setName(dto.getName().trim());
         resource.setType(dto.getType());
@@ -260,6 +267,60 @@ public class AdminService {
 
         logAction(adminEmail, "SET_MAINTENANCE", units + " unit(s) of " + resource.getName() + " placed under maintenance (" + resource.getMaintenanceQuantity() + " total in maintenance).");
         return resourceRepository.save(resource);
+    }
+
+    // Delete entire resource OR reduce a specific quantity of equipment units
+    @Transactional
+    public void deleteResource(Long resourceId, Integer quantityToDelete, String adminEmail) {
+        verifyAdminPrivileges(adminEmail);
+
+        ResourceItem resource = resourceRepository.findById(resourceId)
+                .orElseThrow(() -> new IllegalArgumentException("Resource not found."));
+
+        // Evaluate null check directly so the compiler knows the 'else' branch is 100% null-safe
+        if (quantityToDelete == null || quantityToDelete <= 0 
+                || quantityToDelete >= resource.getTotalQuantity() 
+                || resource.getType() == ResourceType.ROOM) {
+            
+            List<Reservation> linked = reservationRepository.findByResourceId(resourceId);
+            boolean inUse = linked.stream().anyMatch(r -> r.getStatus() == ReservationStatus.PICKED_UP);
+            if (inUse) {
+                throw new IllegalStateException("Cannot delete " + resource.getName() + " because units are currently checked out / in use.");
+            }
+
+            reservationRepository.deleteAll(linked);
+            String name = resource.getName();
+            resourceRepository.delete(resource);
+            logAction(adminEmail, "DELETE_RESOURCE", "Permanently deleted entire resource: " + name);
+        } else {
+            // Safe explicit unboxing
+            int toRemove = quantityToDelete.intValue();
+            int currentTotal = resource.getTotalQuantity();
+
+            // Safety check: ensure we aren't discarding units currently held by students
+            int inUse = currentTotal - resource.getAvailableQuantity() - resource.getMaintenanceQuantity();
+            int maxRemovable = currentTotal - inUse;
+
+            if (toRemove > maxRemovable) {
+                throw new IllegalStateException("Cannot remove " + toRemove + " unit(s). " + inUse + " unit(s) are currently in use by students.");
+            }
+
+            // Decommission broken/maintenance units first, then available storage
+            int fromMaint = Math.min(toRemove, resource.getMaintenanceQuantity());
+            int fromAvail = toRemove - fromMaint;
+
+            resource.setMaintenanceQuantity(resource.getMaintenanceQuantity() - fromMaint);
+            resource.setAvailableQuantity(resource.getAvailableQuantity() - fromAvail);
+            resource.setTotalQuantity(currentTotal - toRemove);
+
+            if (resource.getMaintenanceQuantity() == 0) {
+                resource.setStatus(ResourceStatus.AVAILABLE);
+            }
+
+            resourceRepository.save(resource);
+            logAction(adminEmail, "REDUCE_RESOURCE_QTY", 
+                      "Removed " + toRemove + " unit(s) of " + resource.getName() + " (" + fromMaint + " from maintenance, " + fromAvail + " from available). New total: " + resource.getTotalQuantity());
+        }
     }
 
     public Map<String, Object> getDashboardStats() {

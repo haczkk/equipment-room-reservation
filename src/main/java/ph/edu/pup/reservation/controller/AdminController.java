@@ -124,6 +124,21 @@ public class AdminController {
         ));
     }
 
+    // POST /api/admin/resources/{id}/delete?adminEmail=...&quantity=1
+    @PostMapping("/resources/{id}/delete")
+    public ResponseEntity<?> deleteResource(
+            @PathVariable Long id, 
+            @RequestParam(required = false) Integer quantity,
+            @RequestParam String adminEmail) {
+        adminService.deleteResource(id, quantity, adminEmail);
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", quantity != null && quantity > 0 
+                        ? "Successfully removed " + quantity + " unit(s)." 
+                        : "Resource successfully deleted."
+        ));
+    }
+
     @GetMapping(value = "/inventory/export-csv", produces = "text/csv")
     public ResponseEntity<String> exportInventoryCsv() {
         List<ResourceItem> resources = resourceRepository.findAll();

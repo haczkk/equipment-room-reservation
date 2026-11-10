@@ -23,7 +23,7 @@ public class ReservationService {
 
     // Campus operating hours: 07:00 AM to 07:00 PM
     private static final LocalTime CAMPUS_OPEN = LocalTime.of(7, 0);
-    private static final LocalTime CAMPUS_CLOSE = LocalTime.of(19, 0);
+    private static final LocalTime CAMPUS_CLOSE = LocalTime.of(21, 0);
 
     public ReservationService(ReservationRepository reservationRepository,
                               ResourceItemRepository resourceRepository,
@@ -53,7 +53,7 @@ public class ReservationService {
 
         // 3. Validation: Booking must follow campus operating hours (07:00 - 19:00)
         if (dto.getStartTime().isBefore(CAMPUS_OPEN) || dto.getEndTime().isAfter(CAMPUS_CLOSE)) {
-            throw new IllegalArgumentException("Reservations must be within campus operating hours (07:00 - 19:00).");
+            throw new IllegalArgumentException("Reservations must be within campus operating hours (07:00 - 21:00).");
         }
         if (!dto.getStartTime().isBefore(dto.getEndTime())) {
             throw new IllegalArgumentException("Start time must be before end time.");

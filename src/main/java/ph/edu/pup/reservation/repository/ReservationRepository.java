@@ -30,4 +30,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     long countByStatus(ReservationStatus status);
 
     List<Reservation> findByStatus(ReservationStatus status);
+
+    // Find all reservations linked to a specific resource
+    List<Reservation> findByResourceId(Long resourceId);
 }

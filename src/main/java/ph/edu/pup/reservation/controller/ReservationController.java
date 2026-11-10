@@ -86,7 +86,7 @@ public class ReservationController {
         response.put("status", resource.getStatus() != null ? resource.getStatus().name() : "AVAILABLE");
 
         response.put("date", date.toString());
-        response.put("operatingHours", "07:00 - 19:00");
+        response.put("operatingHours", "07:00 - 21:00");
         response.put("bookings", bookingSummaries);
 
         return ResponseEntity.ok(response);

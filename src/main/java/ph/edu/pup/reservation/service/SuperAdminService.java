@@ -10,6 +10,9 @@ import ph.edu.pup.reservation.repository.*;
 
 import java.util.*;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+
 @Service
 public class SuperAdminService {
 
@@ -44,6 +47,9 @@ public class SuperAdminService {
             throw new IllegalArgumentException("Access Denied: Super Administrator privileges required.");
         }
     }
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     // 1. Generate section registration code
     @Transactional
@@ -125,7 +131,7 @@ public class SuperAdminService {
         return saved;
     }
 
-    // 6. Delete created Staff Administrator account
+    // 6. Delete created Staff Admin or Class President account
     @Transactional
     public void deleteAdminAccount(Long userId, String superAdminEmail) {
         verifySuperAdminPrivileges(superAdminEmail);
@@ -139,17 +145,19 @@ public class SuperAdminService {
         }
 
         if (targetUser.getRole() == Role.SUPER_ADMIN) {
-            throw new IllegalArgumentException("Cannot delete another Super Administrator account.");
-        }
-
-        if (targetUser.getRole() != Role.ADMIN) {
-            throw new IllegalArgumentException("Only created Staff Administrator accounts can be deleted here.");
+            throw new IllegalArgumentException("Cannot delete a Super Administrator account.");
         }
 
         String targetEmail = targetUser.getEmail();
+        String targetRole = targetUser.getRole().name();
+
+        // Clean up linked notifications & reservations to prevent foreign key errors
+        notificationRepository.deleteAll(notificationRepository.findByRecipientIdOrderByCreatedAtDesc(userId));
+        reservationRepository.deleteAll(reservationRepository.findByPresidentIdOrderByCreatedAtDesc(userId));
+
         userRepository.delete(targetUser);
 
-        logAction(superAdminEmail, "DELETE_ADMIN", "Deleted Staff Administrator account: " + targetEmail);
+        logAction(superAdminEmail, "DELETE_USER", "Deleted " + targetRole + " account: " + targetEmail);
     }
 
     // 7. Toggle account status (Active <-> Deactivated)
@@ -179,32 +187,55 @@ public class SuperAdminService {
     public String resetAcademicYear(String superAdminEmail) {
         verifySuperAdminPrivileges(superAdminEmail);
 
-        // Clear all transactional logs and bookings
+        // 1. Delete all notifications and reservation records
         notificationRepository.deleteAll();
         reservationRepository.deleteAll();
 
-        // Clear expired registration codes from the past school year
+        // 2. Delete all section registration codes from past year
         codeRepository.deleteAll();
 
-        // Delete all graduating Class President accounts (preserves ADMIN and SUPER_ADMIN)
+        // 3. Delete all graduating Class President accounts (preserves ADMIN and SUPER_ADMIN)
         List<User> presidents = userRepository.findAll().stream()
                 .filter(u -> u.getRole() == Role.CLASS_PRESIDENT)
                 .toList();
         userRepository.deleteAll(presidents);
 
-        // Reset all facilities & equipment stock to full capacity (0 maintenance)
-        List<ResourceItem> resources = resourceRepository.findAll();
-        for (ResourceItem r : resources) {
-            r.setMaintenanceQuantity(0);
-            r.setAvailableQuantity(r.getTotalQuantity());
-            r.setStatus(ResourceStatus.AVAILABLE);
-        }
-        resourceRepository.saveAll(resources);
+        // 4. Wipe campus facilities & equipment inventory so fresh resources can be set up
+        resourceRepository.deleteAll();
 
+        // 5. Clear old audit trail logs from the past school year
+        auditLogRepository.deleteAll();
+
+        entityManager.createNativeQuery("ALTER TABLE resources AUTO_INCREMENT = 1").executeUpdate();
+        entityManager.createNativeQuery("ALTER TABLE reservations AUTO_INCREMENT = 1").executeUpdate();
+        entityManager.createNativeQuery("ALTER TABLE notifications AUTO_INCREMENT = 1").executeUpdate();
+        entityManager.createNativeQuery("ALTER TABLE registration_codes AUTO_INCREMENT = 1").executeUpdate();
+        entityManager.createNativeQuery("ALTER TABLE audit_logs AUTO_INCREMENT = 1").executeUpdate();
+        entityManager.createNativeQuery("ALTER TABLE users AUTO_INCREMENT = 1").executeUpdate();
+
+        // 6. Record the fresh rollover start in the new audit trail
         logAction(superAdminEmail, "ACADEMIC_YEAR_RESET", 
-                  "Executed annual system rollover: Cleared president accounts, past reservations, and restored equipment stock.");
+                  "Executed annual system rollover: Cleared president accounts, past reservations, audit trail, and campus inventory.");
 
-        return "Academic Year Rollover completed successfully. System is ready for the new school year.";
+        return "Academic Year Rollover completed successfully. System is completely fresh for the new school year.";
+    }
+
+    // Delete an unused section registration code
+    @Transactional
+    public void deleteCode(Long codeId, String superAdminEmail) {
+        verifySuperAdminPrivileges(superAdminEmail);
+
+        RegistrationCode regCode = codeRepository.findById(codeId)
+                .orElseThrow(() -> new IllegalArgumentException("Registration code not found."));
+
+        if (regCode.isUsed()) {
+            throw new IllegalStateException("Cannot delete this code because it has already been used by a Class President.");
+        }
+
+        String codeStr = regCode.getCode();
+        codeRepository.delete(regCode);
+
+        logAction(superAdminEmail, "DELETE_CODE", "Deleted unused registration code: " + codeStr);
     }
 
     private void logAction(String user, String action, String details) {

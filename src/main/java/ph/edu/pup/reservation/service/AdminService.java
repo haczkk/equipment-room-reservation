@@ -13,9 +13,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Value;
+
 @Service
 public class AdminService {
-
     private final ReservationRepository reservationRepository;
     private final ResourceItemRepository resourceRepository;
     private final AuditLogRepository auditLogRepository;
@@ -48,6 +49,9 @@ public class AdminService {
                 .filter(r -> r.getStatus() == ReservationStatus.PENDING)
                 .toList();
     }
+
+    @Value("${app.pickup.strict-timing:true}")
+    private boolean strictTiming;
 
     @Transactional
     public Reservation approveReservation(Long reservationId, String adminEmail) {
@@ -102,6 +106,7 @@ public class AdminService {
         return reservationRepository.save(res);
     }
 
+    // 4. Admin verifies and redeems pickup token (Releases key or equipment)
     @Transactional
     public Reservation redeemTokenAndPickup(String token, String adminEmail) {
         verifyAdminPrivileges(adminEmail);
@@ -109,23 +114,43 @@ public class AdminService {
         Reservation res = reservationRepository.findByPickupTokenAndTokenRedeemedFalse(token)
                 .orElseThrow(() -> new IllegalArgumentException("Invalid or already redeemed pickup token."));
 
-        if (LocalDateTime.now().isAfter(res.getTokenExpiresAt())) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime scheduledStart = res.getReservationDate().atTime(res.getStartTime());
+
+        // 1. Scheduled Timing Check (Controlled by app.pickup.strict-timing flag)
+        if (strictTiming && now.isBefore(scheduledStart.minusMinutes(15))) {
+            throw new IllegalStateException("Cannot release item yet. This reservation is scheduled for " 
+                    + res.getReservationDate() + " at " + res.getStartTime() 
+                    + ". Pickup opens 15 minutes before the scheduled start time.");
+        }
+
+        // 2. Real-World Rule: Expired token check (Grace period passed)
+        if (now.isAfter(res.getTokenExpiresAt())) {
             res.setStatus(ReservationStatus.CANCELLED);
             reservationRepository.save(res);
             logAction("SYSTEM", "AUTO_CANCEL", "Token " + token + " expired (no-show grace period ended).");
             throw new IllegalStateException("Grace period expired. Reservation has been cancelled.");
         }
 
+        // 3. Real-World Rule: Physical stock check!
+        // If the previous borrower hasn't returned the key/projector yet, the desk physically cannot hand it over!
+        ResourceItem resource = res.getResource();
+        if (resource.getAvailableQuantity() < res.getRequestedQuantity()) {
+            throw new IllegalStateException("Cannot release " + resource.getName() + ": Item is currently in use and has not been returned by the previous borrower yet.");
+        }
+
+        // Mark picked up
         res.setTokenRedeemed(true);
         res.setStatus(ReservationStatus.PICKED_UP);
 
-        ResourceItem resource = res.getResource();
-        // Deduct borrowed quantity for ALL resources (Rooms & Equipment)
+        // Deduct from physical shelf availability
         int newQty = Math.max(0, resource.getAvailableQuantity() - res.getRequestedQuantity());
         resource.setAvailableQuantity(newQty);
         resourceRepository.save(resource);
 
-        logAction(adminEmail, "PICKUP", "Verified token " + token + ". Released " + resource.getName() + " to " + res.getPresident().getFullName());
+        logAction(adminEmail, "PICKUP", 
+                  "Verified token " + token + ". Released " + resource.getName() + " to " + res.getPresident().getFullName());
+
         return reservationRepository.save(res);
     }
 

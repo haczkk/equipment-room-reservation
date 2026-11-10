@@ -60,17 +60,29 @@ public class SuperAdminService {
             throw new IllegalArgumentException("Section name cannot be empty.");
         }
 
-        String cleanSection = section.replaceAll("[^a-zA-Z0-9]", "").toUpperCase();
+        String cleanTrimmedSection = section.trim();
+
+        // 1. Rule Check: Block if an active Class President already exists for this section
+        if (userRepository.existsBySectionIgnoreCaseAndActiveTrue(cleanTrimmedSection)) {
+            throw new IllegalArgumentException("An active Class President account already exists for section " + cleanTrimmedSection + ".");
+        }
+
+        // 2. Rule Check: Block if a registration code has already been issued for this section
+        if (codeRepository.existsByAssignedSectionIgnoreCase(cleanTrimmedSection)) {
+            throw new IllegalArgumentException("A registration code has already been generated for section " + cleanTrimmedSection + ". Please use or delete the existing code first.");
+        }
+
+        String cleanSection = cleanTrimmedSection.replaceAll("[^a-zA-Z0-9]", "").toUpperCase();
         String randomSuffix = UUID.randomUUID().toString().substring(0, 4).toUpperCase();
         String generatedCode = "SEC-" + cleanSection + "-" + randomSuffix;
 
         RegistrationCode regCode = new RegistrationCode();
         regCode.setCode(generatedCode);
-        regCode.setAssignedSection(section.trim());
+        regCode.setAssignedSection(cleanTrimmedSection);
         regCode.setUsed(false);
 
         RegistrationCode saved = codeRepository.save(regCode);
-        logAction(adminEmail, "GENERATE_CODE", "Generated registration code " + generatedCode + " for section " + section.trim());
+        logAction(adminEmail, "GENERATE_CODE", "Generated registration code " + generatedCode + " for section " + cleanTrimmedSection);
         return saved;
     }
 
@@ -154,6 +166,12 @@ public class SuperAdminService {
         // Clean up linked notifications & reservations to prevent foreign key errors
         notificationRepository.deleteAll(notificationRepository.findByRecipientIdOrderByCreatedAtDesc(userId));
         reservationRepository.deleteAll(reservationRepository.findByPresidentIdOrderByCreatedAtDesc(userId));
+
+        // If deleting a Class President, also delete their old section code to free the section
+        if (targetUser.getRole() == Role.CLASS_PRESIDENT && targetUser.getSection() != null) {
+            List<RegistrationCode> oldCodes = codeRepository.findByAssignedSectionIgnoreCase(targetUser.getSection());
+            codeRepository.deleteAll(oldCodes);
+        }
 
         userRepository.delete(targetUser);
 

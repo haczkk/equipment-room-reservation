@@ -4,8 +4,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import ph.edu.pup.reservation.entity.Notification;
+import ph.edu.pup.reservation.entity.Role;
 import ph.edu.pup.reservation.entity.User;
 import ph.edu.pup.reservation.repository.NotificationRepository;
+import ph.edu.pup.reservation.repository.UserRepository;
 
 import java.util.List;
 
@@ -13,9 +15,11 @@ import java.util.List;
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
+    private final UserRepository userRepository; // <-- Added to find admin accounts
 
-    public NotificationService(NotificationRepository notificationRepository) {
+    public NotificationService(NotificationRepository notificationRepository, UserRepository userRepository) {
         this.notificationRepository = notificationRepository;
+        this.userRepository = userRepository;
     }
 
     @Transactional
@@ -27,6 +31,18 @@ public class NotificationService {
         n.setMessage(message);
         n.setType(type);
         notificationRepository.save(n);
+    }
+
+    // Broadcasts an operational alert to all active Staff Admins & Super Admins
+    @Transactional
+    public void sendNotificationToAdmins(String title, String message, String type) {
+        List<User> admins = userRepository.findAll().stream()
+                .filter(u -> u.isActive() && (u.getRole() == Role.ADMIN || u.getRole() == Role.SUPER_ADMIN))
+                .toList();
+
+        for (User admin : admins) {
+            sendNotification(admin, title, message, type);
+        }
     }
 
     public List<Notification> getUserNotifications(Long userId) {

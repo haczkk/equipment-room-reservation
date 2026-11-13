@@ -125,6 +125,7 @@ public class ReservationController {
             map.put("status", r.getStatus().name());
             map.put("pickupToken", r.getPickupToken());
             map.put("tokenExpiresAt", r.getTokenExpiresAt() != null ? r.getTokenExpiresAt().toString() : null);
+            map.put("cancellationReason", r.getCancellationReason());
             result.add(map);
         }
 

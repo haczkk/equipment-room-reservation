@@ -43,8 +43,13 @@ public class Reservation {
 
     private LocalDateTime createdAt = LocalDateTime.now();
 
+    private String cancellationReason;
+
     public Reservation() {}
 
+    public String getCancellationReason() { return cancellationReason; }
+    public void setCancellationReason(String cancellationReason) { this.cancellationReason = cancellationReason; }
+    
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 

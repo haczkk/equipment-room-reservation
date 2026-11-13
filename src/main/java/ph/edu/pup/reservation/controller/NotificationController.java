@@ -6,6 +6,8 @@ import org.springframework.web.bind.annotation.*;
 import ph.edu.pup.reservation.entity.Notification;
 import ph.edu.pup.reservation.service.NotificationService;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -25,16 +27,23 @@ public class NotificationController {
         List<Notification> list = notificationService.getUserNotifications(userId);
         long unread = notificationService.getUnreadCount(userId);
 
-        List<Map<String, Object>> items = list.stream().map(n -> Map.<String, Object>of(
-                "id", n.getId(),
-                "title", n.getTitle(),
-                "message", n.getMessage(),
-                "type", n.getType() != null ? n.getType() : "INFO",
-                "isRead", n.isRead(),
-                "time", n.getCreatedAt() != null ? n.getCreatedAt().toString().replace('T', ' ').substring(0, 16) : ""
-        )).toList();
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (Notification n : list) {
+            Map<String, Object> map = new HashMap<>();
+            map.put("id", n.getId());
+            map.put("title", n.getTitle());
+            map.put("message", n.getMessage());
+            map.put("type", n.getType() != null ? n.getType() : "INFO");
+            map.put("isRead", n.isRead());
+            map.put("time", n.getCreatedAt() != null ? n.getCreatedAt().toString().replace('T', ' ').substring(0, 16) : "");
+            items.add(map);
+        }
 
-        return ResponseEntity.ok(Map.of("unreadCount", unread, "notifications", items));
+        Map<String, Object> response = new HashMap<>();
+        response.put("unreadCount", unread);
+        response.put("notifications", items);
+
+        return ResponseEntity.ok(response);
     }
 
     // POST /api/notifications/{id}/read
@@ -44,10 +53,20 @@ public class NotificationController {
         return ResponseEntity.ok(Map.of("success", true));
     }
 
-    // POST /api/notifications/read-all?userId=2
+    // POST /api/notifications/read-all (Supports both JSON Body from Navbar.tsx and Query Params)
     @PostMapping("/read-all")
-    public ResponseEntity<?> markAllRead(@RequestParam Long userId) {
-        notificationService.markAllAsRead(userId);
+    public ResponseEntity<?> markAllRead(
+            @RequestParam(required = false) Long userId,
+            @RequestBody(required = false) Map<String, Object> body) {
+        
+        Long targetId = userId;
+        if (targetId == null && body != null && body.containsKey("userId")) {
+            targetId = Long.valueOf(body.get("userId").toString());
+        }
+
+        if (targetId != null) {
+            notificationService.markAllAsRead(targetId);
+        }
         return ResponseEntity.ok(Map.of("success", true));
     }
 }

@@ -20,6 +20,7 @@ public class ReservationService {
     private final ResourceItemRepository resourceRepository;
     private final UserRepository userRepository;
     private final AuditLogRepository auditLogRepository;
+    private final NotificationService notificationService;
 
     // Campus operating hours: 07:00 AM to 07:00 PM
     private static final LocalTime CAMPUS_OPEN = LocalTime.of(7, 0);
@@ -28,11 +29,13 @@ public class ReservationService {
     public ReservationService(ReservationRepository reservationRepository,
                               ResourceItemRepository resourceRepository,
                               UserRepository userRepository,
-                              AuditLogRepository auditLogRepository) {
+                              AuditLogRepository auditLogRepository,
+                              NotificationService notificationService) {
         this.reservationRepository = reservationRepository;
         this.resourceRepository = resourceRepository;
         this.userRepository = userRepository;
         this.auditLogRepository = auditLogRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -63,14 +66,21 @@ public class ReservationService {
         User president = userRepository.findById(dto.getPresidentId())
                 .orElseThrow(() -> new IllegalArgumentException("Class President account not found."));
 
-        ResourceItem resource = resourceRepository.findById(dto.getResourceId())
-                .orElseThrow(() -> new IllegalArgumentException("Resource not found."));
-
-        if (resource.getStatus() == ResourceStatus.UNDER_MAINTENANCE) {
-            throw new IllegalArgumentException("This resource is currently under maintenance.");
+        // HARD SECURITY GUARD: Block deactivated accounts from making reservations!
+        if (!president.isActive()) {
+            throw new IllegalStateException("Your account has been deactivated by the Administrator. Reservation denied.");
         }
 
-        // 4. Check for overlapping bookings
+        ResourceItem resource = resourceRepository.findWithLockById(dto.getResourceId())
+                .orElseThrow(() -> new IllegalArgumentException("Resource not found."));
+
+        // Single clean maintenance & capacity check (Replaces the two redundant checks)
+        int workingCapacity = resource.getTotalQuantity() - resource.getMaintenanceQuantity();
+        if (workingCapacity <= 0 || resource.getStatus() == ResourceStatus.UNDER_MAINTENANCE) {
+            throw new IllegalArgumentException("Cannot reserve " + resource.getName() + ": This resource is currently under maintenance.");
+        }
+
+        // Check for overlapping bookings
         List<ReservationStatus> activeStatuses = List.of(
                 ReservationStatus.AUTO_APPROVED,
                 ReservationStatus.APPROVED,
@@ -83,7 +93,6 @@ public class ReservationService {
         boolean hasConflict = false;
 
         if (resource.getType() == ResourceType.ROOM) {
-            // Room conflict: Any overlap means conflict
             for (Reservation r : existingBookings) {
                 if (timesOverlap(dto.getStartTime(), dto.getEndTime(), r.getStartTime(), r.getEndTime())) {
                     hasConflict = true;
@@ -91,14 +100,13 @@ public class ReservationService {
                 }
             }
         } else {
-            // Equipment conflict: Sum overlapping units and check remaining stock
             int bookedQuantityInSlot = 0;
             for (Reservation r : existingBookings) {
                 if (timesOverlap(dto.getStartTime(), dto.getEndTime(), r.getStartTime(), r.getEndTime())) {
                     bookedQuantityInSlot += r.getRequestedQuantity();
                 }
             }
-            int workingCapacity = resource.getTotalQuantity() - resource.getMaintenanceQuantity();
+            // LINE 110 FIX: Notice NO "int" here! We reuse workingCapacity from above:
             if ((workingCapacity - bookedQuantityInSlot) < dto.getRequestedQuantity()) {
                 hasConflict = true;
             }
@@ -125,6 +133,14 @@ public class ReservationService {
 
             logAction(president.getEmail(), "AUTO_APPROVE", 
                       "Auto-approved reservation for " + resource.getName() + " on " + dto.getReservationDate());
+            
+            notificationService.sendNotification(
+                president,
+                "Reservation Confirmed!",
+                "Your booking for " + resource.getName() + " on " + dto.getReservationDate() + " was auto-approved. Token: " + res.getPickupToken(),
+                "SUCCESS"
+            );
+
         } else {
             // Conflict branch -> Needs Admin manual review
             res.setStatus(ReservationStatus.PENDING);
@@ -132,6 +148,19 @@ public class ReservationService {
 
             logAction(president.getEmail(), "PENDING_REVIEW", 
                       "Conflict detected. Routed to Admin for " + resource.getName() + " on " + dto.getReservationDate());
+            
+            notificationService.sendNotification(
+                president,
+                "Sent to Admin Review",
+                "Your booking for " + resource.getName() + " on " + dto.getReservationDate() + " has a schedule conflict and is awaiting admin approval.",
+                "WARNING"
+            );
+
+            notificationService.sendNotificationToAdmins(
+                "New Request Pending Review",
+                president.getFullName() + " (" + president.getSection() + ") requested " + resource.getName() + " on " + dto.getReservationDate() + " with a conflict requiring review.",
+                "WARNING"
+            );
         }
 
         return reservationRepository.save(res);

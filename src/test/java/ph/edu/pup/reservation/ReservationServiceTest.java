@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import ph.edu.pup.reservation.dto.ReservationRequestDTO;
 import ph.edu.pup.reservation.entity.*;
 import ph.edu.pup.reservation.repository.*;
+import ph.edu.pup.reservation.service.NotificationService;
 import ph.edu.pup.reservation.service.ReservationService;
 
 import java.time.LocalDate;
@@ -37,6 +38,9 @@ public class ReservationServiceTest {
 
     @Mock
     private AuditLogRepository auditLogRepository;
+
+    @Mock
+    private NotificationService notificationService;
 
     @InjectMocks
     private ReservationService reservationService;

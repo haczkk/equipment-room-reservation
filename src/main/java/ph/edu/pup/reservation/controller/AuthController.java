@@ -16,8 +16,15 @@ public class AuthController {
 
     private final AuthService authService;
 
+
     public AuthController(AuthService authService) {
         this.authService = authService;
+    }
+
+    // GET /api/auth/verify-session?userId=2
+    @GetMapping("/verify-session")
+    public ResponseEntity<?> verifySession(@RequestParam Long userId) {
+        return ResponseEntity.ok(authService.verifySession(userId));
     }
 
     @PostMapping("/register-president")

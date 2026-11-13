@@ -24,15 +24,18 @@ public class AuthService {
     private final RegistrationCodeRepository codeRepository;
     private final AuditLogRepository auditLogRepository;
     private final PasswordEncoder passwordEncoder;
+    private final NotificationService notificationService;
 
     public AuthService(UserRepository userRepository, 
                        RegistrationCodeRepository codeRepository, 
                        AuditLogRepository auditLogRepository,
-                       PasswordEncoder passwordEncoder) {
+                       PasswordEncoder passwordEncoder,
+                       NotificationService notificationService) {
         this.userRepository = userRepository;
         this.codeRepository = codeRepository;
         this.auditLogRepository = auditLogRepository;
         this.passwordEncoder = passwordEncoder;
+        this.notificationService = notificationService;
     }
 
     // 1. President Registration using Single-Use Code with BCrypt hashing
@@ -69,6 +72,12 @@ public class AuthService {
         log.setAction("REGISTER");
         log.setDetails("Registered as Class President for section " + regCode.getAssignedSection());
         auditLogRepository.save(log);
+
+        notificationService.sendNotificationToAdmins(
+            "New President Registered",
+            president.getFullName() + " successfully registered as Class President for section " + regCode.getAssignedSection() + ".",
+            "INFO"
+        );
 
         return "Successfully registered as Class President for section " + regCode.getAssignedSection();
     }
@@ -136,5 +145,23 @@ public class AuthService {
         auditLogRepository.save(log);
 
         return "Password successfully updated.";
+    }
+
+    // 4. Real-time session verification
+    public Map<String, Object> verifySession(Long userId) {
+        return userRepository.findById(userId)
+                .map(u -> {
+                    Map<String, Object> map = new HashMap<>();
+                    map.put("exists", true);
+                    map.put("active", u.isActive());
+                    map.put("role", u.getRole().name());
+                    return map;
+                })
+                .orElseGet(() -> {
+                    Map<String, Object> map = new HashMap<>();
+                    map.put("exists", false);
+                    map.put("active", false);
+                    return map;
+                });
     }
 }

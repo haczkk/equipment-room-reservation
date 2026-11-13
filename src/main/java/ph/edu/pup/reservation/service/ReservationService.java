@@ -144,23 +144,25 @@ public class ReservationService {
         } else {
             // Conflict branch -> Needs Admin manual review
             res.setStatus(ReservationStatus.PENDING);
-            res.setPickupToken(null); // No token until admin approves
+            res.setPickupToken(null);
 
             logAction(president.getEmail(), "PENDING_REVIEW", 
                       "Conflict detected. Routed to Admin for " + resource.getName() + " on " + dto.getReservationDate());
-            
-            notificationService.sendNotification(
-                president,
-                "Sent to Admin Review",
-                "Your booking for " + resource.getName() + " on " + dto.getReservationDate() + " has a schedule conflict and is awaiting admin approval.",
-                "WARNING"
-            );
 
-            notificationService.sendNotificationToAdmins(
-                "New Request Pending Review",
-                president.getFullName() + " (" + president.getSection() + ") requested " + resource.getName() + " on " + dto.getReservationDate() + " with a conflict requiring review.",
-                "WARNING"
-            );
+            // FIX: Notify all Campus Admins and Super Admins so it's waiting in their inbox!
+            List<User> adminUsers = userRepository.findAll().stream()
+                    .filter(u -> u.isActive() && (u.getRole() == Role.ADMIN || u.getRole() == Role.SUPER_ADMIN))
+                    .toList();
+
+            for (User admin : adminUsers) {
+                notificationService.sendNotification(
+                    admin,
+                    "New Request Needs Review",
+                    "Reservation #" + (res.getId() != null ? res.getId() : "New") + " for " + resource.getName() + 
+                    " (" + dto.getReservationDate() + ") was routed to Admin review due to a conflict.",
+                    "WARNING"
+                );
+            }
         }
 
         return reservationRepository.save(res);

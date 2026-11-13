@@ -224,6 +224,13 @@ public class AdminService {
         logAction(adminEmail, "PICKUP", 
                   "Verified token " + token + ". Released " + resource.getName() + " to " + res.getPresident().getFullName());
 
+        // Inside redeemTokenAndPickup in AdminService.java:
+        // ACCOUNTABILITY GUARD: Borrower account must be active to receive campus property
+        if (!res.getPresident().isActive()) {
+            throw new IllegalStateException("Cannot release " + resource.getName() + ": Borrower's account (" 
+                    + res.getPresident().getFullName() + ") is currently deactivated by the administrator.");
+        }
+
         return reservationRepository.save(res);
     }
 

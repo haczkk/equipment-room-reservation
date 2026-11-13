@@ -37,7 +37,36 @@ public class ReservationController {
 
     @GetMapping("/resources")
     public ResponseEntity<List<ResourceItem>> getAllResources() {
-        return ResponseEntity.ok(resourceRepository.findAll());
+        List<ResourceItem> resources = resourceRepository.findAll();
+        List<Reservation> allActivePickups = reservationRepository.findByStatus(ReservationStatus.PICKED_UP);
+        boolean needsUpdate = false;
+
+        // Self-Healing Audit: Reconcile available stock against actual active pickups
+        for (ResourceItem r : resources) {
+            int actualUnitsInUse = 0;
+            for (Reservation res : allActivePickups) {
+                if (res.getResource() != null && res.getResource().getId().equals(r.getId())) {
+                    actualUnitsInUse += res.getRequestedQuantity();
+                }
+            }
+
+            int correctAvailable = Math.max(0, r.getTotalQuantity() - r.getMaintenanceQuantity() - actualUnitsInUse);
+
+            if (r.getAvailableQuantity() != correctAvailable) {
+                r.setAvailableQuantity(correctAvailable);
+                if (correctAvailable > 0 && r.getMaintenanceQuantity() < r.getTotalQuantity()) {
+                    r.setStatus(ResourceStatus.AVAILABLE);
+                }
+                resourceRepository.save(r);
+                needsUpdate = true;
+            }
+        }
+
+        if (needsUpdate) {
+            resources = resourceRepository.findAll();
+        }
+
+        return ResponseEntity.ok(resources);
     }
 
     @GetMapping("/availability")

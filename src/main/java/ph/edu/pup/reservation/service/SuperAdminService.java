@@ -160,22 +160,28 @@ public class SuperAdminService {
             throw new IllegalArgumentException("Cannot delete a Super Administrator account.");
         }
 
-        String targetEmail = targetUser.getEmail();
-        String targetRole = targetUser.getRole().name();
+        List<Reservation> userReservations = reservationRepository.findByPresidentIdOrderByCreatedAtDesc(userId);
 
-        // Clean up linked notifications & reservations to prevent foreign key errors
+        // 1. SAFETY CHECK: Block deletion if user has items currently checked out!
+        boolean hasUnreturned = userReservations.stream()
+                .anyMatch(r -> r.getStatus() == ReservationStatus.PICKED_UP);
+
+        if (hasUnreturned) {
+            throw new IllegalStateException("Cannot delete " + targetUser.getFullName() + 
+                    ": This account currently has room keys or equipment checked out. They must be returned to the admin desk first.");
+        }
+
+        // Clean up linked notifications and past reservations
         notificationRepository.deleteAll(notificationRepository.findByRecipientIdOrderByCreatedAtDesc(userId));
-        reservationRepository.deleteAll(reservationRepository.findByPresidentIdOrderByCreatedAtDesc(userId));
+        reservationRepository.deleteAll(userReservations);
 
-        // If deleting a Class President, also delete their old section code to free the section
         if (targetUser.getRole() == Role.CLASS_PRESIDENT && targetUser.getSection() != null) {
             List<RegistrationCode> oldCodes = codeRepository.findByAssignedSectionIgnoreCase(targetUser.getSection());
             codeRepository.deleteAll(oldCodes);
         }
 
         userRepository.delete(targetUser);
-
-        logAction(superAdminEmail, "DELETE_USER", "Deleted " + targetRole + " account: " + targetEmail);
+        logAction(superAdminEmail, "DELETE_USER", "Deleted " + targetUser.getRole().name() + " account: " + targetUser.getEmail());
     }
 
     // 7. Toggle account status (Active <-> Deactivated)
@@ -184,7 +190,7 @@ public class SuperAdminService {
         verifySuperAdminPrivileges(superAdminEmail);
 
         User targetUser = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("Target user not found."));
+                .orElseThrow(() -> new IllegalArgumentException("User not found."));
 
         User caller = userRepository.findByEmail(superAdminEmail).orElseThrow();
         if (targetUser.getId().equals(caller.getId())) {
@@ -193,6 +199,23 @@ public class SuperAdminService {
 
         targetUser.setActive(!targetUser.isActive());
         userRepository.save(targetUser);
+
+        // If DEACTIVATING the account: cancel all future pending and approved bookings to release slots on the timetable
+        if (!targetUser.isActive()) {
+            List<Reservation> activeReservations = reservationRepository.findByPresidentIdOrderByCreatedAtDesc(userId);
+            for (Reservation r : activeReservations) {
+                if (r.getStatus() == ReservationStatus.AUTO_APPROVED 
+                        || r.getStatus() == ReservationStatus.APPROVED 
+                        || r.getStatus() == ReservationStatus.PENDING) {
+                    
+                    r.setStatus(ReservationStatus.CANCELLED);
+                    reservationRepository.save(r);
+
+                    logAction("SYSTEM", "AUTO_CANCEL", 
+                              "Reservation #" + r.getId() + " for " + r.getResource().getName() + " was auto-cancelled due to account deactivation of " + targetUser.getEmail());
+                }
+            }
+        }
 
         String statusStr = targetUser.isActive() ? "ACTIVATED" : "DEACTIVATED";
         logAction(superAdminEmail, "TOGGLE_USER_STATUS", "Super Admin set account " + targetUser.getEmail() + " to " + statusStr);

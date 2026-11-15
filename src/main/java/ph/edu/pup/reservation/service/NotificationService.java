@@ -69,4 +69,17 @@ public class NotificationService {
         }
         notificationRepository.saveAll(list);
     }
+
+    // Delete a single notification
+    @Transactional
+    public void deleteNotification(Long notificationId) {
+        notificationRepository.deleteById(notificationId);
+    }
+
+    // Clear all notifications belonging to a specific user
+    @Transactional
+    public void clearAllNotifications(Long userId) {
+        List<Notification> list = notificationRepository.findByRecipientIdOrderByCreatedAtDesc(userId);
+        notificationRepository.deleteAll(list);
+    }
 }

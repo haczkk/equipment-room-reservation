@@ -69,4 +69,18 @@ public class NotificationController {
         }
         return ResponseEntity.ok(Map.of("success", true));
     }
+
+    // POST /api/notifications/{id}/delete
+    @PostMapping("/{id}/delete")
+    public ResponseEntity<?> deleteNotification(@PathVariable Long id) {
+        notificationService.deleteNotification(id);
+        return ResponseEntity.ok(Map.of("success", true, "message", "Notification deleted."));
+    }
+
+    // POST /api/notifications/clear-all?userId=2
+    @PostMapping("/clear-all")
+    public ResponseEntity<?> clearAllNotifications(@RequestParam Long userId) {
+        notificationService.clearAllNotifications(userId);
+        return ResponseEntity.ok(Map.of("success", true, "message", "All notifications cleared."));
+    }
 }

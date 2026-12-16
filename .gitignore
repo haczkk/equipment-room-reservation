@@ -31,3 +31,18 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Environment Variables ###
+.env
+.env.*
+!.env.example
+
+### Crash & Debug Logs ###
+*.log
+hs_err_pid*.log
+replay_pid*.log
+
+### OS Junk Files (Windows / Mac) ###
+Thumbs.db
+Desktop.ini
+.DS_Store

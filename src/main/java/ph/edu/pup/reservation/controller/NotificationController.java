@@ -1,13 +1,12 @@
 package ph.edu.pup.reservation.controller;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-
 import ph.edu.pup.reservation.entity.Notification;
+import ph.edu.pup.reservation.entity.User;
 import ph.edu.pup.reservation.service.NotificationService;
 
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -21,66 +20,49 @@ public class NotificationController {
         this.notificationService = notificationService;
     }
 
-    // GET /api/notifications?userId=2
     @GetMapping
-    public ResponseEntity<?> getNotifications(@RequestParam Long userId) {
-        List<Notification> list = notificationService.getUserNotifications(userId);
-        long unread = notificationService.getUnreadCount(userId);
+    public ResponseEntity<?> getNotifications(Authentication authentication) {
+        User loggedIn = (User) authentication.getPrincipal();
+        List<Notification> list = notificationService.getUserNotifications(loggedIn.getId());
+        long unread = notificationService.getUnreadCount(loggedIn.getId());
 
-        List<Map<String, Object>> items = new ArrayList<>();
-        for (Notification n : list) {
-            Map<String, Object> map = new HashMap<>();
-            map.put("id", n.getId());
-            map.put("title", n.getTitle());
-            map.put("message", n.getMessage());
-            map.put("type", n.getType() != null ? n.getType() : "INFO");
-            map.put("isRead", n.isRead());
-            map.put("time", n.getCreatedAt() != null ? n.getCreatedAt().toString().replace('T', ' ').substring(0, 16) : "");
-            items.add(map);
-        }
+        List<Map<String, Object>> items = list.stream().map(n -> Map.<String, Object>of(
+                "id", n.getId(),
+                "title", n.getTitle(),
+                "message", n.getMessage(),
+                "type", n.getType() != null ? n.getType() : "INFO",
+                "isRead", n.isRead(),
+                "time", n.getCreatedAt() != null ? n.getCreatedAt().toString().replace('T', ' ').substring(0, 16) : ""
+        )).toList();
 
-        Map<String, Object> response = new HashMap<>();
-        response.put("unreadCount", unread);
-        response.put("notifications", items);
-
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(Map.of("unreadCount", unread, "notifications", items));
     }
 
-    // POST /api/notifications/{id}/read
     @PostMapping("/{id}/read")
-    public ResponseEntity<?> markRead(@PathVariable Long id) {
-        notificationService.markAsRead(id);
+    public ResponseEntity<?> markRead(@PathVariable Long id, Authentication authentication) {
+        User loggedIn = (User) authentication.getPrincipal();
+        notificationService.markAsRead(id, loggedIn.getId());
         return ResponseEntity.ok(Map.of("success", true));
     }
 
-    // POST /api/notifications/read-all (Supports both JSON Body from Navbar.tsx and Query Params)
     @PostMapping("/read-all")
-    public ResponseEntity<?> markAllRead(
-            @RequestParam(required = false) Long userId,
-            @RequestBody(required = false) Map<String, Object> body) {
-        
-        Long targetId = userId;
-        if (targetId == null && body != null && body.containsKey("userId")) {
-            targetId = Long.valueOf(body.get("userId").toString());
-        }
-
-        if (targetId != null) {
-            notificationService.markAllAsRead(targetId);
-        }
+    public ResponseEntity<?> markAllRead(Authentication authentication) {
+        User loggedIn = (User) authentication.getPrincipal();
+        notificationService.markAllAsRead(loggedIn.getId());
         return ResponseEntity.ok(Map.of("success", true));
     }
 
-    // POST /api/notifications/{id}/delete
     @PostMapping("/{id}/delete")
-    public ResponseEntity<?> deleteNotification(@PathVariable Long id) {
-        notificationService.deleteNotification(id);
+    public ResponseEntity<?> deleteNotification(@PathVariable Long id, Authentication authentication) {
+        User loggedIn = (User) authentication.getPrincipal();
+        notificationService.deleteNotification(id, loggedIn.getId());
         return ResponseEntity.ok(Map.of("success", true, "message", "Notification deleted."));
     }
 
-    // POST /api/notifications/clear-all?userId=2
     @PostMapping("/clear-all")
-    public ResponseEntity<?> clearAllNotifications(@RequestParam Long userId) {
-        notificationService.clearAllNotifications(userId);
+    public ResponseEntity<?> clearAllNotifications(Authentication authentication) {
+        User loggedIn = (User) authentication.getPrincipal();
+        notificationService.clearAllNotifications(loggedIn.getId());
         return ResponseEntity.ok(Map.of("success", true, "message", "All notifications cleared."));
     }
 }

@@ -122,7 +122,13 @@ public class ReservationController {
     }
 
     @PostMapping("/request")
-    public ResponseEntity<?> submitReservation(@jakarta.validation.Valid @RequestBody ReservationRequestDTO dto) {
+    public ResponseEntity<?> submitReservation(
+            @jakarta.validation.Valid @RequestBody ReservationRequestDTO dto,
+            org.springframework.security.core.Authentication authentication) {
+        
+        User loggedIn = (User) authentication.getPrincipal();
+        dto.setPresidentId(loggedIn.getId()); // Strictly bind to verified caller
+
         Reservation saved = reservationService.createReservation(dto);
         return ResponseEntity.ok(Map.of(
                 "success", true,
@@ -136,8 +142,12 @@ public class ReservationController {
     }
 
     @GetMapping("/my-reservations")
-    public ResponseEntity<?> getMyReservations(@RequestParam Long presidentId) {
-        List<Reservation> list = reservationService.getPresidentReservations(presidentId);
+    public ResponseEntity<?> getMyReservations(
+            @RequestParam(required = false) Long presidentId,
+            org.springframework.security.core.Authentication authentication) {
+        
+        User loggedIn = (User) authentication.getPrincipal();
+        List<Reservation> list = reservationService.getPresidentReservations(loggedIn.getId());
 
         List<Map<String, Object>> result = new ArrayList<>();
         for (Reservation r : list) {
@@ -162,8 +172,13 @@ public class ReservationController {
     }
 
     @PostMapping("/{id}/cancel")
-    public ResponseEntity<?> cancelReservation(@PathVariable Long id, @RequestParam Long presidentId) {
-        Reservation cancelled = reservationService.cancelReservationByPresident(id, presidentId);
+    public ResponseEntity<?> cancelReservation(
+            @PathVariable Long id, 
+            @RequestParam(required = false) Long presidentId,
+            org.springframework.security.core.Authentication authentication) {
+        
+        User loggedIn = (User) authentication.getPrincipal();
+        Reservation cancelled = reservationService.cancelReservationByPresident(id, loggedIn.getId());
         return ResponseEntity.ok(Map.of(
                 "success", true,
                 "message", "Reservation #" + cancelled.getId() + " was cancelled successfully."

@@ -54,10 +54,12 @@ public class NotificationService {
     }
 
     @Transactional
-    public void markAsRead(Long notificationId) {
+    public void markAsRead(Long notificationId, Long userId) {
         notificationRepository.findById(notificationId).ifPresent(n -> {
-            n.setRead(true);
-            notificationRepository.save(n);
+            if (n.getRecipient().getId().equals(userId)) {
+                n.setRead(true);
+                notificationRepository.save(n);
+            }
         });
     }
 
@@ -72,8 +74,12 @@ public class NotificationService {
 
     // Delete a single notification
     @Transactional
-    public void deleteNotification(Long notificationId) {
-        notificationRepository.deleteById(notificationId);
+    public void deleteNotification(Long notificationId, Long userId) {
+        notificationRepository.findById(notificationId).ifPresent(n -> {
+            if (n.getRecipient().getId().equals(userId)) {
+                notificationRepository.delete(n);
+            }
+        });
     }
 
     // Clear all notifications belonging to a specific user

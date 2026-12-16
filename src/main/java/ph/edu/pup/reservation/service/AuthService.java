@@ -25,17 +25,20 @@ public class AuthService {
     private final AuditLogRepository auditLogRepository;
     private final PasswordEncoder passwordEncoder;
     private final NotificationService notificationService;
+    private final ph.edu.pup.reservation.config.TokenService tokenService;
 
     public AuthService(UserRepository userRepository, 
                        RegistrationCodeRepository codeRepository, 
                        AuditLogRepository auditLogRepository,
                        PasswordEncoder passwordEncoder,
-                       NotificationService notificationService) {
+                       NotificationService notificationService,
+                       ph.edu.pup.reservation.config.TokenService tokenService) {
         this.userRepository = userRepository;
         this.codeRepository = codeRepository;
         this.auditLogRepository = auditLogRepository;
         this.passwordEncoder = passwordEncoder;
         this.notificationService = notificationService;
+        this.tokenService = tokenService;
     }
 
     // 1. President Registration using Single-Use Code with BCrypt hashing
@@ -110,6 +113,7 @@ public class AuthService {
         userData.put("email", user.getEmail());
         userData.put("role", user.getRole().name());
         userData.put("section", user.getSection() != null ? user.getSection() : "N/A");
+        userData.put("token", tokenService.generateToken(user));
 
         return userData;
     }

@@ -64,13 +64,13 @@
 
 ## Technology Stack
 
-| Layer                 | Technologies                                                                                                                        |
-| :-------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
-| **Backend**           | Java 21 (JDK 21), Spring Boot, Spring Web, Spring Data JPA (Hibernate), Spring Security, Spring Task Scheduling, Jakarta Validation |
-| **Database**          | MySQL Server 8.0+, HikariCP, Pessimistic Row-Level Locking                                                                          |
-| **Frontend**          | React, TypeScript (`.tsx`), Vite, TanStack Start / Router, Tailwind CSS, Shadcn UI, Sonner, Lucide Icons                            |
-| **Testing**           | JUnit 5 (Jupiter), Mockito, Maven Surefire                                                                                          |
-| **Build & Packaging** | Apache Maven (`mvnw`), Single Executable Fat JAR (`spring-boot-maven-plugin`)                                                       |
+| Layer                  | Technologies                                                                                                                        |
+| :--------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
+| **Backend**            | Java 21 (JDK 21), Spring Boot, Spring Web, Spring Data JPA (Hibernate), Spring Security, Spring Task Scheduling, Jakarta Validation |
+| **Database**           | MySQL Server 8.0+, HikariCP, Pessimistic Row-Level Locking                                                                          |
+| **Frontend (Bundled)** | React, TypeScript, Vite, TanStack Start / Router, Tailwind CSS, Shadcn UI, Sonner, Lucide Icons                                     |
+| **Testing**            | JUnit 5 (Jupiter), Mockito, Maven Surefire                                                                                          |
+| **Build & Packaging**  | Apache Maven (`mvnw`), Single Executable Fat JAR (`spring-boot-maven-plugin`)                                                       |
 
 ---
 
@@ -80,7 +80,6 @@
 
 - **Java 21 (JDK 21)**
 - **MySQL Server 8.0+**
-- **Node.js 18+ & npm** _(only required if modifying the frontend source)_
 
 ### 1. Create the Database
 
@@ -108,14 +107,13 @@ app.pickup.strict-timing=${STRICT_TIMING:false}
 
 ### 3. Run the Application
 
-#### Option A: Run from Source (Bundled Single Server)
+#### Option A: Run via Maven Wrapper
 
-1. _(Optional, if frontend changed)_ In the frontend directory (`uni-booking-dash`), run `npm run build` and copy `.output/public/*` into `src/main/resources/static/`.
-2. In the backend directory (`equipment-room-reservation`), run:
+1. In the project root directory, run:
    ```powershell
    .\mvnw.cmd spring-boot:run
    ```
-3. Open your browser to **`http://localhost:8080`**.
+2. Open your browser to **`http://localhost:8080`**.
 
 #### Option B: Run the Packaged Standalone JAR
 
@@ -123,8 +121,6 @@ app.pickup.strict-timing=${STRICT_TIMING:false}
 .\mvnw.cmd clean package
 java -jar target\equipment-room-reservation-0.0.1-SNAPSHOT.jar --spring.datasource.password=YOUR_MYSQL_PASSWORD
 ```
-
-_(Or double-click `Start-CAMPUSYNC.bat` after updating your MySQL password inside the file.)_
 
 ### 4. Run Automated Unit Tests
 
